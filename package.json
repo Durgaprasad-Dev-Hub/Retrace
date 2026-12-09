@@ -1,0 +1,44 @@
+{
+  "name": "retrace",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "RETRACE - AI-powered Lost & Found detective",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev:server": "node --watch server/index.js",
+    "dev:client": "npm --prefix client run dev",
+    "build": "npm --prefix client ci && npm --prefix client run build",
+    "seed": "node server/scripts/seed.js",
+    "test": "vitest run --config server/vitest.config.js && npm --prefix client test",
+    "test:server": "vitest run --config server/vitest.config.js",
+    "lint": "eslint server client/src",
+    "size:check": "git count-objects -vH"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cloudinary": "^2.5.1",
+    "compression": "^1.7.5",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.9.5",
+    "multer": "^1.4.5-lts.1",
+    "sharp": "^0.33.5",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.18.0",
+    "eslint": "^9.18.0",
+    "eslint-plugin-react": "^7.37.3",
+    "eslint-plugin-react-hooks": "^5.1.0",
+    "globals": "^15.14.0",
+    "supertest": "^7.0.0",
+    "vitest": "^2.1.8"
+  }
+}

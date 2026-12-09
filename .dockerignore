@@ -1,0 +1,12 @@
+node_modules
+client/node_modules
+client/dist
+.git
+.env
+.env.*
+!.env.example
+*.md
+*.zip
+server/tests
+client/src/__tests__
+coverage
