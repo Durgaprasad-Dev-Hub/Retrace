@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAnimate } from 'framer-motion';
 import ItemRow from '../components/ItemRow.jsx';
+import DeleteReportButton from '../components/DeleteReportButton.jsx';
 import Timeline from '../components/Timeline.jsx';
 import CountUp from '../components/CountUp.jsx';
 import Reveal from '../components/Reveal.jsx';
@@ -19,16 +20,17 @@ function useData(path, deps = []) {
   const [err, setErr] = useState(null);
   const [n, setN] = useState(0);
   useEffect(() => { setD(null); setErr(null); api(path).then(setD).catch(setErr); }, [path, n, ...deps]); // eslint-disable-line react-hooks/exhaustive-deps
-  return [d, err, () => setN((x) => x + 1)];
+  return [d, err, () => setN((x) => x + 1), setD];
 }
 const Wrap = ({ d, err, children }) => (err ? <ErrorNote error={err} /> : !d ? <Skeletons /> : children);
 
 function Items({ type }) {
-  const [d, err] = useData('/items/mine');
+  const [d, err, , setData] = useData('/items/mine');
   const list = d?.items.filter((i) => i.type === type);
+  const remove = (id) => setData((current) => current && { ...current, items: current.items.filter((item) => item.id !== id) });
   return <Wrap d={d} err={err}>{list?.length ? <>
     <p className="label muted mb-3"><CountUp value={list.length} /> {list.length === 1 ? 'report' : 'reports'}</p>
-    {list.map((i, index) => <ItemRow key={i.id} item={i} index={index} />)}
+    {list.map((i, index) => <ItemRow key={i.id} item={i} index={index}><DeleteReportButton item={i} onDeleted={remove} className="mt-3" /></ItemRow>)}
   </> : <Empty title={`No ${type} reports`} action={<Link className="btn-primary" to={`/report?type=${type}`}>Report a {type} item</Link>}>Your {type} reports will be listed here with their status.</Empty>}</Wrap>;
 }
 function Matches() {

@@ -1,4 +1,5 @@
 import AgentRun from '../models/AgentRun.js';
+import { withReports } from '../services/reportTransactions.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const STALE_MS = 2 * 60 * 1000;
@@ -9,7 +10,7 @@ const STALE_MS = 2 * 60 * 1000;
  * retried request, parallel Cloud Run instance) can never execute the same step twice.
  * fn(log) -> { decision, output }
  */
-export async function runAgent({ agent, scope, item, user, fn, maxAttempts = 3, backoffMs = 250 }) {
+export async function runAgent({ agent, scope, item, user, reports = item ? [item] : [], fn, maxAttempts = 3, backoffMs = 250 }) {
   const key = `${agent}:${scope}`;
   let run = await AgentRun.findOne({ key });
   if (run) {
@@ -19,8 +20,17 @@ export async function runAgent({ agent, scope, item, user, fn, maxAttempts = 3, 
     await AgentRun.updateOne({ _id: run._id }, { $set: { status: 'running', startedAt: new Date() }, $push: { events: { at: new Date(), message: stale ? 'Recovered stale run' : 'Retrying after failure' } } });
   } else {
     try {
-      run = await AgentRun.create({ key, agent, item, user, status: 'running', attempts: 0, startedAt: new Date(), events: [{ at: new Date(), message: 'Agent started' }] });
+      const detail = { key, agent, item, user, status: 'running', attempts: 0, startedAt: new Date(), events: [{ at: new Date(), message: 'Agent started' }] };
+      if (reports.length) {
+        run = await withReports(reports, async (session) => {
+          const [created] = await AgentRun.create([detail], { session });
+          return created;
+        });
+      } else {
+        run = await AgentRun.create(detail);
+      }
     } catch (e) {
+      if (e.code === 'report_unavailable') return { skipped: true, output: null, error: e };
       if (e?.code === 11000) return { skipped: true, run: null, output: null }; // lost the race
       throw e;
     }
@@ -38,6 +48,7 @@ export async function runAgent({ agent, scope, item, user, fn, maxAttempts = 3, 
     } catch (e) {
       lastError = e;
       await log(`Attempt ${i + 1} failed: ${e.message}`);
+      if (e.code === 'report_unavailable') break;
       if (i + 1 < maxAttempts) await sleep(backoffMs * 2 ** i);
     }
   }

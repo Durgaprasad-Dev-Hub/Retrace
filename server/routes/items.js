@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import crypto from 'node:crypto';
+import mongoose from 'mongoose';
 import { z } from 'zod';
 import rateLimit from 'express-rate-limit';
 import Item, { CATEGORIES } from '../models/Item.js';
@@ -16,6 +17,8 @@ import { analyzeImage } from '../services/vision.js';
 import { cachedVision } from '../agents/visionAgent.js';
 import { runReportPipeline } from '../agents/pipeline.js';
 import { aiEnabled } from '../services/gemini.js';
+import { deleteReport } from '../services/deleteReport.js';
+import { attachReportAssets } from '../services/reportAssets.js';
 
 const r = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
@@ -89,7 +92,10 @@ r.get('/:id', optionalAuth, asyncHandler(async (req, res) => {
     const ms = await Match.find({ [doc.type === 'lost' ? 'lostItem' : 'foundItem']: doc._id, status: { $ne: 'dismissed' } }).sort({ score: -1 }).limit(5);
     const others = await Item.find({ _id: { $in: ms.map((m) => (doc.type === 'lost' ? m.foundItem : m.lostItem)) } });
     const byId = Object.fromEntries(others.map((o) => [String(o._id), o]));
-    matches = ms.map((m) => ({ id: m._id, score: m.score, status: m.status, other: publicItem(byId[String(doc.type === 'lost' ? m.foundItem : m.lostItem)], req.user._id) }));
+    matches = ms.flatMap((m) => {
+      const other = byId[String(doc.type === 'lost' ? m.foundItem : m.lostItem)];
+      return other ? [{ id: m._id, score: m.score, status: m.status, other: publicItem(other, req.user._id) }] : [];
+    });
   }
   res.json({ item, matches });
 }));
@@ -98,15 +104,27 @@ r.post('/', requireAuth, heavy, validate(createSchema), asyncHandler(async (req,
   const b = req.body;
   const caseNo = `RT-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
   const coords = [b.lng, b.lat];
-  const item = await Item.create({
-    type: b.type, owner: req.user._id, caseNo, title: b.title, category: b.category, colors: b.colors, brand: b.brand, material: b.material,
-    description: b.description, distinguishing: b.distinguishing, images: b.images, eventAt: b.eventAt,
-    location: { type: 'Point', coordinates: coords }, locationLabel: b.locationLabel,
-    publicLocation: { type: 'Point', coordinates: approximate(coords) }, publicLabel: b.publicLabel || 'Approximate area',
-    private: { details: b.privateDetails, evidence: b.evidence },
+  const item = await mongoose.connection.transaction(async (session) => {
+    await attachReportAssets(b.images, session);
+    const [report] = await Item.create([{
+      type: b.type, owner: req.user._id, caseNo, title: b.title, category: b.category, colors: b.colors, brand: b.brand, material: b.material,
+      description: b.description, distinguishing: b.distinguishing, images: b.images, eventAt: b.eventAt,
+      location: { type: 'Point', coordinates: coords }, locationLabel: b.locationLabel,
+      publicLocation: { type: 'Point', coordinates: approximate(coords) }, publicLabel: b.publicLabel || 'Approximate area',
+      private: { details: b.privateDetails, evidence: b.evidence },
+    }], { session });
+    return report;
   });
   const summary = await runReportPipeline(item._id).catch((e) => { console.error('[pipeline]', e.message); return null; });
-  res.status(201).json({ item: publicItem(await Item.findById(item._id), req.user._id), pipeline: summary });
+  const current = await Item.findById(item._id);
+  if (!current) throw new AppError(404, 'Report not found.');
+  res.status(201).json({ item: publicItem(current, req.user._id), pipeline: summary });
+}));
+
+r.delete('/:id', requireAuth, asyncHandler(async (req, res) => {
+  if (!mongoose.isObjectIdOrHexString(req.params.id)) throw new AppError(400, 'Invalid identifier.');
+  await deleteReport(req.params.id, req.user._id);
+  res.json({ ok: true });
 }));
 
 r.patch('/:id/status', requireAuth, validate(z.object({ status: z.enum(['open', 'closed']) }).strict()), asyncHandler(async (req, res) => {

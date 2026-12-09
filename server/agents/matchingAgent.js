@@ -3,6 +3,7 @@ import Match from '../models/Match.js';
 import AiCache from '../models/AiCache.js';
 import { aiEnabled, generateJson, loadImage } from '../services/gemini.js';
 import { attributeSimilarity, combine, descriptionSimilarity, explain, locationScore, temporalScore, haversineKm } from '../services/scoring.js';
+import { withReports } from '../services/reportTransactions.js';
 
 export const THRESHOLD = 0.35;
 const MAX_RESULTS = 5;
@@ -56,6 +57,7 @@ export function scorePair(item, cand, imageOverride) {
 
 export async function matchingAgent(itemId, log) {
   const item = await Item.findById(itemId).select('+embedding');
+  if (!item) return { decision: 'Report no longer exists', output: { matchIds: [], newMatchIds: [], considered: 0 } };
   const candidates = await findCandidates(item);
   await log(`Retrieved ${candidates.length} indexed candidates within ${RADIUS_KM} km`);
   let scored = candidates.map((c) => ({ c, ...scorePair(item, c), imageSource: 'attributes' }));
@@ -74,6 +76,7 @@ export async function matchingAgent(itemId, log) {
   const keep = scored.filter((s) => s.score >= THRESHOLD).slice(0, MAX_RESULTS);
   const created = [];
   const all = [];
+  let bestScore;
   for (const s of keep) {
     const hasImg = typeof s.parts.image === 'number';
     const doc = {
@@ -81,17 +84,27 @@ export async function matchingAgent(itemId, log) {
       imageSource: hasImg ? s.imageSource : 'none', distanceKm: Math.round(s.km * 100) / 100,
       explanation: explain(s.parts, { distanceKm: s.km, imageSource: s.imageSource, missing: s.missing }),
     };
-    const res = await Match.findOneAndUpdate(
-      { lostItem: s.lost._id, foundItem: s.found._id },
-      { $set: doc, $setOnInsert: { status: 'suggested' } },
-      { upsert: true, new: true, includeResultMetadata: true },
-    );
+    let res;
+    try {
+      res = await withReports([s.lost._id, s.found._id], async (session) => {
+        const match = await Match.findOneAndUpdate(
+          { lostItem: s.lost._id, foundItem: s.found._id },
+          { $set: doc, $setOnInsert: { status: 'suggested' } },
+          { upsert: true, new: true, includeResultMetadata: true, session },
+        );
+        await Item.updateOne({ _id: item._id, status: 'open' }, { $set: { status: 'matched' } }, { session });
+        return match;
+      });
+    } catch (error) {
+      if (error.code === 'report_unavailable') continue;
+      throw error;
+    }
     all.push(String(res.value._id));
+    bestScore ??= s.score;
     if (!res.lastErrorObject?.updatedExisting) created.push(String(res.value._id));
   }
-  if (keep.length) await Item.updateMany({ _id: item._id, status: 'open' }, { $set: { status: 'matched' } });
   return {
-    decision: keep.length ? `Ranked ${keep.length} potential match(es); best similarity ${Math.round(keep[0].score * 100)}` : 'No candidate cleared the similarity threshold',
+    decision: all.length ? `Ranked ${all.length} potential match(es); best similarity ${Math.round(bestScore * 100)}` : 'No candidate cleared the similarity threshold',
     output: { matchIds: all, newMatchIds: created, considered: candidates.length },
   };
 }

@@ -43,6 +43,7 @@ Only the report author receives the exact coordinates and place name. Public res
 | `POST /items/upload` | Image upload + cached AI extraction |
 | `GET /items` (q, type, category, status, from, to, lat, lng, radiusKm, page, limit) | Discovery (public projection) |
 | `POST /items`, `GET /items/mine`, `GET /items/:id`, `PATCH /items/:id/status`, `POST /items/:id/rerun` | Reports + pipeline |
+| `DELETE /items/:id` | Owner-only report deletion, blocked during active recovery. Completed handovers retain the deleted report's case number and title. |
 | `GET /matches/mine`, `GET /matches/:id`, `POST /matches/:id/dismiss` | Match comparison |
 | `POST /verification`, `GET /verification/mine`, `GET /verification/:id`, `POST /verification/:id/answer`, `POST /verification/:id/review` | Ownership verification |
 | `GET /notifications`, `POST /notifications/:id/read`, `POST /notifications/read-all` | In-app notifications |

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import PhotoPreview from '../components/PhotoPreview.jsx';
 import CaseId from '../components/CaseId.jsx';
+import DeleteReportButton from '../components/DeleteReportButton.jsx';
 import MapView from '../components/MapView.jsx';
 import Timeline from '../components/Timeline.jsx';
 import { ScoreBadge } from '../components/ScoreMeter.jsx';
@@ -12,6 +13,7 @@ import { useToast } from '../context/ToastContext.jsx';
 
 export default function ItemDetail() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const toast = useToast();
   const [d, setD] = useState(null);
   const [runs, setRuns] = useState([]);
@@ -37,7 +39,10 @@ export default function ItemDetail() {
           {item.material && <><dt className="label">Material</dt><dd>{item.material}</dd></>}
           {item.colors?.length > 0 && <><dt className="label">Colours</dt><dd>{item.colors.join(', ')}</dd></>}
         </dl>
-        {item.mine && ['open', 'closed'].includes(item.status) && <button className="btn-line mt-8" onClick={() => setStatus(item.status === 'open' ? 'closed' : 'open')}>{item.status === 'open' ? 'Close this report' : 'Reopen this report'}</button>}
+        {item.mine && <div className="mt-8 flex flex-wrap gap-3">
+          {['open', 'closed'].includes(item.status) && <button className="btn-line" onClick={() => setStatus(item.status === 'open' ? 'closed' : 'open')}>{item.status === 'open' ? 'Close this report' : 'Reopen this report'}</button>}
+          <DeleteReportButton item={item} onDeleted={() => navigate(`/dashboard?tab=${item.type}`, { replace: true })} />
+        </div>}
         {!item.mine && item.type === 'found' && <Link className="btn-primary mt-8" to="/report?type=lost">Is this yours? Report your lost item</Link>}
         {!item.mine && item.type === 'lost' && <Link className="btn-primary mt-8" to="/report?type=found">Did you find this? Report it</Link>}
       </aside>

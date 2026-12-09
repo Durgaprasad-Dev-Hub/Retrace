@@ -17,5 +17,6 @@ const s = new Schema(
   { timestamps: true },
 );
 s.index({ lostItem: 1, foundItem: 1 }, { unique: true });
+s.index({ foundItem: 1 });
 s.index({ score: -1 });
 export default mongoose.models.Match || mongoose.model('Match', s);
