@@ -25,6 +25,13 @@ describe('platform basics', () => {
     expect(r.headers['content-security-policy']).toContain("default-src 'self'");
     expect(r.headers['x-powered-by']).toBeUndefined();
   });
+  it('allows map tiles and sends the site origin as their referrer', async () => {
+    const r = await request(app).get('/api/health');
+    const imageSources = r.headers['content-security-policy'].split(';')
+      .find((directive) => directive.trim().startsWith('img-src ')).trim().split(/\s+/);
+    expect(imageSources).toContain('https://tile.openstreetmap.org');
+    expect(r.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+  });
 });
 
 describe('CSRF and authentication', () => {

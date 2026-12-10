@@ -3,8 +3,8 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
 const icon = (type) => L.divIcon({ className: '', html: `<span style="display:block;width:16px;height:16px;border:2px solid #231F20;background:${type === 'found' ? '#C84B31' : '#FAF6F0'}"></span>`, iconSize: [16, 16], iconAnchor: [8, 8] });
-const TILES = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-const ATTR = '&copy; OpenStreetMap contributors';
+const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const ATTR = '<a href="https://www.openstreetmap.org/copyright">&copy; OpenStreetMap contributors</a>';
 
 export default function MapView({ items = [], onSelect, height = 420, center = [17.385, 78.4867], zoom = 11, label = 'Map of reports' }) {
   const el = useRef(null);

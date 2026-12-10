@@ -13,7 +13,10 @@ export default function LocationPicker({ value, onChange }) {
   useEffect(() => {
     const start = value?.lat != null ? [value.lat, value.lng] : [17.385, 78.4867];
     map.current = L.map(el.current, { scrollWheelZoom: false }).setView(start, value?.lat != null ? 14 : 11);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap contributors', maxZoom: 18 }).addTo(map.current);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '<a href="https://www.openstreetmap.org/copyright">&copy; OpenStreetMap contributors</a>',
+      maxZoom: 18,
+    }).addTo(map.current);
     map.current.on('click', (e) => cb.current({ lat: +e.latlng.lat.toFixed(5), lng: +e.latlng.lng.toFixed(5) }));
     return () => map.current.remove();
   // eslint-disable-next-line react-hooks/exhaustive-deps
